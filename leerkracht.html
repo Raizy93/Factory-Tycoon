@@ -96,7 +96,7 @@
 <header class="kop">
   <h1>FACTORY TYCOON <span>Leerkrachtpagina</span></h1>
   <div class="kop-rechts">
-    <a href="./" target="_blank" rel="noopener">Naar het spel</a>
+    <a href="./" id="link-spel">&larr; Terug naar het spel</a>
     <button id="knop-uitloggen" class="knop licht verborgen">Uitloggen</button>
   </div>
 </header>
@@ -130,6 +130,11 @@
         <button id="knop-klas-maken" class="knop groen">+ Klas aanmaken</button>
       </div>
       <p id="klassen-fout" class="fout verborgen"></p>
+    </div>
+    <div class="paneel">
+      <h3 style="margin-top:0">Spel voordoen in de klas</h3>
+      <p class="stil">Opent het spel op dit apparaat met <b>alle levels en vrij spel open</b>, zonder leerlingaccount. Dit werkt alleen zolang je hier bent ingelogd, dus leerlingen kunnen het niet nadoen.</p>
+      <div class="rij" style="margin-top:0"><a id="link-docent" class="knop groen" href="./?docent=1" style="text-decoration:none">Spel openen met alles open</a></div>
     </div>
     <div class="paneel">
       <h3 style="margin-top:0">Zo werkt het</h3>
@@ -248,6 +253,11 @@ const App = {
 
   async start() {
     this.koppel();
+    if (testServer) {   // testen: nep-server meegeven aan het spel
+      const c = "cloud=" + encodeURIComponent(testServer);
+      $("link-spel").href = "./?" + c;
+      $("link-docent").href = "./?docent=1&" + c;
+    }
     DB.laad();
     if (DB.sessie && await DB.geldig()) await this.naarKlassen();
     else this.toon("auth");
