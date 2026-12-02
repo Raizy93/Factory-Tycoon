@@ -192,6 +192,7 @@ const CONFIG = {
 const testServer = new URLSearchParams(location.search).get("cloud");
 if (testServer) { CONFIG.url = testServer; CONFIG.anonKey = "test"; }
 const SPEL = "factory-tycoon";
+const SPEL_ADRES = "https://www.meesterdanny.com/leerling/digitale-geletterdheid-1/factory-tycoon";   // op de inlogkaartjes
 const LEVELS = ["De eerste fabriek", "De lopende band", "De slimme sensor",
                 "De efficiënte fabriek", "De groene fabriek", "De slimme teller"];
 const AANTAL_BADGES = 28;
@@ -464,7 +465,7 @@ const App = {
   /* --- inlogkaartjes --- */
   print() {
     if (!this.leerlingen.length) { alert("Er zijn nog geen leerlingen om te printen."); return; }
-    const spel = new URL("./", location.href).href.split("?")[0];
+    const spel = SPEL_ADRES;   // waar leerlingen het spel openen (staat bovenaan bij de instellingen)
     $("print").innerHTML = this.leerlingen.map((l) => `
       <div class="kaartje">
         <h4>Factory Tycoon: inloggen</h4>
