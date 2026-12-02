@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Factory Tycoon — Leerkracht</title>
+<!--
+  LEERKRACHTPAGINA VAN FACTORY TYCOON
+  Klassen aanmaken, leerlingen toevoegen (met wachtwoorden), inlogkaartjes printen
+  en per leerling de voortgang bekijken (sterren per level, eigen fabriek).
+
+  Gebruikt hetzelfde Supabase-project als Vonk de Robot (tabellen klassen, leerlingen)
+  plus de tabel spel_voortgang uit supabase/factory-tycoon.sql.
+  Testen met de nep-server:  leerkracht.html?cloud=http://127.0.0.1:8790
+-->
+<style>
+  :root {
+    --navy: #23345a; --navy-d: #1a2744; --ink: #1f2a44; --stil: #6b788e;
+    --rand: #c9d3e3; --vlak: #f4f7fb; --wit: #ffffff;
+    --blauw: #2f7de1; --groen: #2fa84f; --rood: #dd4b3e; --geel: #f4c430; --paars: #8e55d6;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--navy); color: var(--ink);
+         font-family: "Segoe UI", "Nunito", system-ui, -apple-system, Roboto, sans-serif; font-size: 16px; }
+  .kop { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+         padding: 14px 24px; background: var(--navy-d); border-bottom: 4px solid var(--geel); }
+  .kop h1 { margin: 0; font-size: 26px; color: var(--geel); letter-spacing: .5px; font-weight: 900; }
+  .kop h1 span { color: #dbe7ff; font-weight: 600; font-size: 18px; margin-left: 10px; letter-spacing: 0; }
+  .kop-rechts { display: flex; gap: 10px; align-items: center; }
+  .kop a { color: #dbe7ff; text-decoration: none; font-weight: 700; padding: 8px 12px; border-radius: 10px; }
+  .kop a:hover { background: rgba(255,255,255,.1); }
+  main { max-width: 1240px; margin: 0 auto; padding: 22px 16px 60px; }
+  .paneel { background: var(--wit); border: 3px solid var(--rand); border-radius: 18px; padding: 20px 24px; margin-bottom: 18px; }
+  .smal { max-width: 460px; margin: 40px auto; }
+  h2 { margin: 0 0 10px; color: var(--navy); font-size: 24px; }
+  h3 { margin: 22px 0 8px; color: var(--navy); font-size: 19px; }
+  .stil { color: var(--stil); margin: 4px 0 12px; line-height: 1.45; }
+  label { display: block; font-weight: 700; margin: 12px 0 4px; }
+  input[type=text], input[type=email], input[type=password], textarea {
+    width: 100%; font: inherit; font-size: 17px; padding: 10px 12px; color: var(--ink);
+    background: var(--vlak); border: 2px solid var(--rand); border-radius: 10px; }
+  input:focus, textarea:focus { outline: none; border-color: var(--blauw); }
+  textarea { resize: vertical; }
+  .rij { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+  .rij input { flex: 1; min-width: 220px; }
+  .knop { font: inherit; font-weight: 800; font-size: 16px; padding: 10px 16px; border-radius: 12px; cursor: pointer;
+          border: none; color: var(--wit); background: #6b788e; box-shadow: 0 3px 0 rgba(0,0,0,.25); }
+  .knop:hover { filter: brightness(1.08); }
+  .knop:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,.25); }
+  .knop:disabled { opacity: .55; cursor: default; }
+  .blauw { background: var(--blauw); } .groen { background: var(--groen); } .rood { background: var(--rood); }
+  .licht { background: var(--vlak); color: var(--ink); border: 2px solid var(--rand); box-shadow: none; }
+  .mini { font-size: 13px; padding: 5px 9px; border-radius: 8px; }
+  .fout { color: #c0392b; font-weight: 700; } .info { color: var(--groen); font-weight: 700; }
+  .verborgen { display: none !important; }
+  .klassen { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  .klaskaart { border: 3px solid var(--rand); border-radius: 14px; padding: 14px 16px; cursor: pointer; background: var(--vlak); }
+  .klaskaart:hover { border-color: var(--blauw); }
+  .klaskaart b { font-size: 19px; color: var(--navy); }
+  .klaskaart p { margin: 4px 0 0; color: var(--stil); }
+  .klaskop { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .klaskop h2 { margin: 0; flex: 1; }
+  .badge { display: inline-block; background: var(--paars); color: #fff; font-weight: 800; border-radius: 8px; padding: 2px 9px; font-size: 14px; }
+  .melding { background: #fff5d1; border: 3px solid #e3a91a; border-radius: 14px; padding: 12px 16px; margin-bottom: 18px; }
+  .tabelwikkel { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  th { text-align: left; color: var(--stil); font-size: 13px; text-transform: uppercase; letter-spacing: .4px; padding: 8px; border-bottom: 3px solid var(--rand); white-space: nowrap; }
+  td { padding: 9px 8px; border-bottom: 1px solid #e3e8f0; vertical-align: middle; }
+  tr:hover td { background: #f8fafd; }
+  .ww { font-family: Consolas, "Courier New", monospace; background: var(--vlak); border: 1px solid var(--rand); border-radius: 6px; padding: 2px 6px; white-space: nowrap; }
+  .sterren { white-space: nowrap; font-size: 17px; letter-spacing: 1px; }
+  .ster { color: #e6a800; } .ster-uit { color: #d3d9e3; }
+  .bezig { color: var(--blauw); font-size: 12px; font-weight: 800; }
+  .leeg { color: #aab3c2; }
+  .fabriek b { color: var(--paars); }
+  .klein { font-size: 13px; color: var(--stil); }
+  .acties { white-space: nowrap; text-align: right; }
+  .acties .knop { margin-left: 4px; }
+  .uitleg { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .stap { background: var(--vlak); border-radius: 12px; padding: 12px 14px; }
+  .stap b { color: var(--navy); }
+  #print { display: none; }
+  @media print {
+    body { background: #fff; }
+    .kop, main { display: none !important; }
+    #print { display: grid !important; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .kaartje { border: 2px dashed #888; border-radius: 12px; padding: 12px 16px; break-inside: avoid; }
+    .kaartje h4 { margin: 0 0 6px; color: #23345a; font-size: 17px; }
+    .kaartje p { margin: 3px 0; font-size: 15px; }
+  }
+  @media (max-width: 640px) { main { padding: 14px 10px 40px; } .paneel { padding: 16px; } .kop h1 span { display: block; margin: 2px 0 0; } }
+</style>
+</head>
+<body>
+
+<header class="kop">
+  <h1>FACTORY TYCOON <span>Leerkrachtpagina</span></h1>
+  <div class="kop-rechts">
+    <a href="./" target="_blank" rel="noopener">Naar het spel</a>
+    <button id="knop-uitloggen" class="knop licht verborgen">Uitloggen</button>
+  </div>
+</header>
+
+<main>
+  <!-- Inloggen / account maken -->
+  <section id="view-auth" class="paneel smal verborgen">
+    <h2>Inloggen als leerkracht</h2>
+    <p class="stil">Log in met je leerkrachtaccount (hetzelfde als bij Vonk de Robot, als je dat hebt). Nog geen account? Vul je e-mail en een wachtwoord in en klik op <b>Account aanmaken</b>.</p>
+    <label for="auth-email">E-mailadres</label>
+    <input type="email" id="auth-email" autocomplete="username" placeholder="jij@school.nl">
+    <label for="auth-ww">Wachtwoord</label>
+    <input type="password" id="auth-ww" autocomplete="current-password" placeholder="minstens 8 tekens">
+    <p id="auth-fout" class="fout verborgen"></p>
+    <p id="auth-info" class="info verborgen"></p>
+    <div class="rij">
+      <button id="knop-inloggen" class="knop blauw">Inloggen</button>
+      <button id="knop-registreren" class="knop licht">Account aanmaken</button>
+    </div>
+  </section>
+
+  <!-- Klassen -->
+  <section id="view-klassen" class="verborgen">
+    <div class="paneel">
+      <h2>Mijn klassen</h2>
+      <div id="klassen-lijst" class="klassen"></div>
+      <h3>Nieuwe klas aanmaken</h3>
+      <p class="stil">Leerlingen typen deze naam bij het inloggen. Kort en makkelijk, maar wel uniek (ook andere scholen gebruiken dit), bijvoorbeeld <b>groep8-zonnebloem</b>.</p>
+      <div class="rij">
+        <input type="text" id="nieuwe-klas" maxlength="40" placeholder="bijv. groep8-zonnebloem">
+        <button id="knop-klas-maken" class="knop groen">+ Klas aanmaken</button>
+      </div>
+      <p id="klassen-fout" class="fout verborgen"></p>
+    </div>
+    <div class="paneel">
+      <h3 style="margin-top:0">Zo werkt het</h3>
+      <div class="uitleg">
+        <div class="stap"><b>1. Klas aanmaken</b><br>Kies een klasnaam. Daarmee loggen de leerlingen in.</div>
+        <div class="stap"><b>2. Leerlingen toevoegen</b><br>Plak de namen, één per regel. Iedereen krijgt vanzelf een wachtwoord.</div>
+        <div class="stap"><b>3. Kaartjes printen</b><br>Knip de inlogkaartjes uit en deel ze uit.</div>
+        <div class="stap"><b>4. Spelen</b><br>Leerlingen typen de klasnaam, klikken op hun naam en typen hun wachtwoord. Alles wordt online bewaard.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Eén klas -->
+  <section id="view-klas" class="verborgen">
+    <div id="melding-sql" class="melding verborgen">
+      <b>De voortgang van Factory Tycoon kan nog niet worden opgehaald.</b><br>
+      Voer eenmalig het bestand <code>supabase/factory-tycoon.sql</code> uit in Supabase (SQL Editor &rarr; plakken &rarr; Run). Klassen en leerlingen beheren werkt wel al.
+    </div>
+    <div class="paneel">
+      <div class="klaskop">
+        <button id="knop-terug" class="knop licht">&larr; Alle klassen</button>
+        <h2 id="klas-titel"></h2>
+        <button id="knop-verversen" class="knop licht">Verversen</button>
+        <button id="knop-printen" class="knop blauw">Inlogkaartjes printen</button>
+        <button id="knop-klas-weg" class="knop rood">Klas verwijderen</button>
+      </div>
+      <p class="stil" style="margin-top:12px">Leerlingen loggen in met klasnaam <span class="badge" id="klas-loginnaam"></span>, hun naam en hun wachtwoord.</p>
+    </div>
+
+    <div class="paneel">
+      <h3 style="margin-top:0">Leerlingen en voortgang</h3>
+      <p class="stil">Per level de sterren (<span class="ster">★</span> = gehaald). <span class="bezig">BEZIG</span> = de leerling heeft in dat level al iets gebouwd. Onder <b>Mijn fabriek</b>: fabrieksniveau (1–20), geld, verkocht speelgoed en badges.</p>
+      <div class="tabelwikkel">
+        <table id="tabel"><thead></thead><tbody></tbody></table>
+      </div>
+      <p id="leerlingen-leeg" class="stil verborgen">Nog geen leerlingen. Voeg ze hieronder toe.</p>
+
+      <h3>Leerlingen toevoegen</h3>
+      <p class="stil">Eén naam per regel. Twee keer dezelfde voornaam? Zet er een letter achter (Sanne B, Sanne K). Iedereen krijgt een makkelijk wachtwoord, zoals <b>Uil-Tandwiel-42</b>.</p>
+      <textarea id="nieuwe-leerlingen" rows="5" placeholder="Sanne&#10;Youssef&#10;Milan"></textarea>
+      <div class="rij"><button id="knop-toevoegen" class="knop groen">+ Toevoegen</button></div>
+      <p id="klas-fout" class="fout verborgen"></p>
+    </div>
+  </section>
+</main>
+
+<div id="print"></div>
+
+<script>
+/* ---------------- instellingen ---------------- */
+const CONFIG = {
+  url: "https://bzhwhthkygrauttkqjiv.supabase.co",   // zelfde project als Vonk de Robot
+  anonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ6aHdodGhreWdyYXV0dGtxaml2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM1MjkxMDEsImV4cCI6MjA5OTEwNTEwMX0.9abSTTILUL6Iu6Zxzg9DpYTxFlgIItwHHpRBn8sUX1w"                             // openbare sleutel (de beveiliging zit in de database)
+};
+const testServer = new URLSearchParams(location.search).get("cloud");
+if (testServer) { CONFIG.url = testServer; CONFIG.anonKey = "test"; }
+const SPEL = "factory-tycoon";
+const LEVELS = ["De eerste fabriek", "De lopende band", "De slimme sensor",
+                "De efficiënte fabriek", "De groene fabriek", "De slimme teller"];
+const AANTAL_BADGES = 28;
+const WW_DIEREN = ["Vos", "Uil", "Kat", "Wolf", "Beer", "Egel", "Otter", "Valk", "Haai", "Panda", "Tijger", "Bever", "Zwaan", "Mol", "Das", "Mus"];
+const WW_DINGEN = ["Robot", "Moer", "Band", "Tandwiel", "Raket", "Kraan", "Magneet", "Lamp", "Hamer", "Motor", "Sensor", "Schroef", "Veer", "Doos", "Knop", "Bout"];
+
+/* ---------------- kleine Supabase-client ---------------- */
+const DB = {
+  sessie: null,
+  SLEUTEL: "ft-leerkracht-sessie" + (testServer ? "-test" : ""),
+
+  async auth(pad, body) {
+    const r = await fetch(`${CONFIG.url}/auth/v1/${pad}`, {
+      method: "POST", headers: { apikey: CONFIG.anonKey, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.msg || d.error_description || d.message || `Fout (${r.status})`);
+    return d;
+  },
+  bewaar(d) {
+    this.sessie = { access_token: d.access_token, refresh_token: d.refresh_token, verloopt: Date.now() + (d.expires_in - 60) * 1000 };
+    try { localStorage.setItem(this.SLEUTEL, JSON.stringify(this.sessie)); } catch (e) {}
+  },
+  laad() { try { this.sessie = JSON.parse(localStorage.getItem(this.SLEUTEL)); } catch (e) { this.sessie = null; } },
+  wis() { this.sessie = null; try { localStorage.removeItem(this.SLEUTEL); } catch (e) {} },
+  async login(email, ww) { this.bewaar(await this.auth("token?grant_type=password", { email, password: ww })); },
+  async registreer(email, ww) {
+    const d = await this.auth("signup", { email, password: ww });
+    if (d.access_token) { this.bewaar(d); return true; }
+    return false;   // eerst e-mail bevestigen
+  },
+  async geldig() {
+    if (!this.sessie) return false;
+    if (Date.now() < this.sessie.verloopt) return true;
+    try { this.bewaar(await this.auth("token?grant_type=refresh_token", { refresh_token: this.sessie.refresh_token })); return true; }
+    catch (e) { this.wis(); return false; }
+  },
+  async api(methode, pad, body = null, prefer = null) {
+    if (!(await this.geldig())) throw new Error("Niet ingelogd");
+    const headers = { apikey: CONFIG.anonKey, Authorization: `Bearer ${this.sessie.access_token}`, "Content-Type": "application/json" };
+    if (prefer) headers.Prefer = prefer;
+    const r = await fetch(`${CONFIG.url}/rest/v1/${pad}`, { method: methode, headers, body: body ? JSON.stringify(body) : null });
+    if (!r.ok) {
+      const f = await r.json().catch(() => ({}));
+      const e = new Error(f.message || `Fout (${r.status})`); e.status = r.status; e.code = f.code; throw e;
+    }
+    if (r.status === 204) return null;
+    const t = await r.text();
+    return t ? JSON.parse(t) : null;
+  }
+};
+
+/* ---------------- pagina ---------------- */
+const $ = (id) => document.getElementById(id);
+const veilig = (t) => { const s = document.createElement("span"); s.textContent = t == null ? "" : String(t); return s.innerHTML; };
+const euro = (n) => "€ " + Number(n || 0).toLocaleString("nl-NL");
+
+const App = {
+  klas: null, leerlingen: [], voortgang: {},
+
+  async start() {
+    this.koppel();
+    DB.laad();
+    if (DB.sessie && await DB.geldig()) await this.naarKlassen();
+    else this.toon("auth");
+  },
+  toon(v) {
+    for (const n of ["auth", "klassen", "klas"]) $("view-" + n).classList.toggle("verborgen", n !== v);
+    $("knop-uitloggen").classList.toggle("verborgen", v === "auth");
+    window.scrollTo(0, 0);
+  },
+  melding(id, tekst) { const el = $(id); el.textContent = tekst || ""; el.classList.toggle("verborgen", !tekst); },
+
+  koppel() {
+    const k = (id, fn) => $(id).addEventListener("click", fn);
+    k("knop-inloggen", () => this.authActie(false));
+    k("knop-registreren", () => this.authActie(true));
+    $("auth-ww").addEventListener("keydown", (e) => { if (e.key === "Enter") this.authActie(false); });
+    k("knop-uitloggen", () => { DB.wis(); this.toon("auth"); });
+    k("knop-klas-maken", () => this.maakKlas());
+    $("nieuwe-klas").addEventListener("keydown", (e) => { if (e.key === "Enter") this.maakKlas(); });
+    k("knop-terug", () => this.naarKlassen());
+    k("knop-verversen", () => this.openKlas(this.klas.id));
+    k("knop-printen", () => this.print());
+    k("knop-klas-weg", () => this.verwijderKlas());
+    k("knop-toevoegen", () => this.voegToe());
+  },
+
+  /* --- leerkracht inloggen --- */
+  async authActie(nieuw) {
+    const email = $("auth-email").value.trim(), ww = $("auth-ww").value;
+    this.melding("auth-fout", ""); this.melding("auth-info", "");
+    if (!email || !ww) { this.melding("auth-fout", "Vul je e-mailadres en wachtwoord in."); return; }
+    if (nieuw && ww.length < 8) { this.melding("auth-fout", "Kies een wachtwoord van minstens 8 tekens."); return; }
+    try {
+      if (nieuw) {
+        if (!(await DB.registreer(email, ww))) {
+          this.melding("auth-info", "Account aangemaakt! Open de bevestigingsmail en log daarna hier in.");
+          return;
+        }
+      } else await DB.login(email, ww);
+      await this.naarKlassen();
+    } catch (f) {
+      const t = String(f.message || f);
+      this.melding("auth-fout", t.includes("Invalid login") ? "Onjuist e-mailadres of wachtwoord."
+        : t.includes("not confirmed") ? "Je e-mailadres is nog niet bevestigd. Klik eerst op de link in de mail van Supabase."
+        : t.includes("already registered") ? "Er is al een account met dit e-mailadres. Klik op Inloggen."
+        : "Dat lukte niet: " + t);
+    }
+  },
+
+  /* --- klassen --- */
+  async naarKlassen() {
+    let klassen;
+    try { klassen = await DB.api("GET", "klassen?select=id,naam,leerlingen(count)&order=naam"); }
+    catch (f) { this.toon("auth"); this.melding("auth-fout", "Kon je klassen niet laden: " + f.message); return; }
+    const lijst = $("klassen-lijst");
+    lijst.innerHTML = klassen.length ? "" : `<p class="stil">Nog geen klassen. Maak hieronder je eerste klas aan.</p>`;
+    for (const k of klassen) {
+      const n = k.leerlingen && k.leerlingen[0] ? k.leerlingen[0].count : 0;
+      const kaart = document.createElement("div");
+      kaart.className = "klaskaart";
+      kaart.innerHTML = `<b>${veilig(k.naam)}</b><p>${n} leerling${n === 1 ? "" : "en"}</p>`;
+      kaart.addEventListener("click", () => this.openKlas(k.id));
+      lijst.appendChild(kaart);
+    }
+    this.melding("klassen-fout", "");
+    this.toon("klassen");
+  },
+  async maakKlas() {
+    const naam = $("nieuwe-klas").value.trim();
+    this.melding("klassen-fout", "");
+    if (naam.length < 3) { this.melding("klassen-fout", "Kies een klasnaam van minstens 3 tekens."); return; }
+    try {
+      const rij = await DB.api("POST", "klassen", { naam }, "return=representation");
+      $("nieuwe-klas").value = "";
+      await this.openKlas(rij[0].id);
+    } catch (f) {
+      this.melding("klassen-fout", String(f.message).includes("duplicate") || f.code === "23505"
+        ? `De klasnaam "${naam}" is al in gebruik (misschien door een andere school). Maak hem unieker, bijvoorbeeld met je schoolnaam erin.`
+        : "Dat lukte niet: " + f.message);
+    }
+  },
+  async verwijderKlas() {
+    if (!confirm(`Klas "${this.klas.naam}" verwijderen?\n\nAlle leerlingen en hun voortgang (ook in Vonk de Robot) worden dan verwijderd.`)) return;
+    try { await DB.api("DELETE", `klassen?id=eq.${this.klas.id}`); await this.naarKlassen(); }
+    catch (f) { alert("Verwijderen lukte niet: " + f.message); }
+  },
+
+  /* --- één klas --- */
+  async openKlas(id) {
+    try {
+      const [klassen, leerlingen] = await Promise.all([
+        DB.api("GET", `klassen?id=eq.${id}&select=id,naam`),
+        DB.api("GET", `leerlingen?klas_id=eq.${id}&select=id,naam,wachtwoord&order=naam`)]);
+      if (!klassen.length) { await this.naarKlassen(); return; }
+      this.klas = klassen[0]; this.leerlingen = leerlingen;
+    } catch (f) { alert("Kon de klas niet laden: " + f.message); return; }
+    this.voortgang = {};
+    let sqlOntbreekt = false;
+    if (this.leerlingen.length) {
+      try {
+        const ids = this.leerlingen.map((l) => l.id).join(",");
+        const rijen = await DB.api("GET", `spel_voortgang?spel=eq.${SPEL}&leerling_id=in.(${ids})&select=leerling_id,data,bijgewerkt`);
+        for (const r of rijen) this.voortgang[r.leerling_id] = r;
+      } catch (f) { sqlOntbreekt = true; }
+    }
+    $("melding-sql").classList.toggle("verborgen", !sqlOntbreekt);
+    $("klas-titel").textContent = this.klas.naam;
+    $("klas-loginnaam").textContent = this.klas.naam;
+    this.melding("klas-fout", "");
+    this.tabel();
+    this.toon("klas");
+  },
+
+  tabel() {
+    const kop = document.querySelector("#tabel thead"), romp = document.querySelector("#tabel tbody");
+    const leeg = !this.leerlingen.length;
+    $("leerlingen-leeg").classList.toggle("verborgen", !leeg);
+    $("tabel").classList.toggle("verborgen", leeg);
+    if (leeg) { kop.innerHTML = ""; romp.innerHTML = ""; return; }
+    kop.innerHTML = `<tr><th>Naam</th><th>Wachtwoord</th><th>Levels</th>
+      ${LEVELS.map((t, i) => `<th title="${veilig(t)}">L${i + 1}</th>`).join("")}
+      <th>Mijn fabriek</th><th>Laatst bewaard</th><th></th></tr>`;
+    romp.innerHTML = "";
+    for (const l of this.leerlingen) romp.appendChild(this.rij(l));
+  },
+
+  rij(l) {
+    const v = this.voortgang[l.id];
+    const data = (v && v.data) || {};
+    const prog = data.progress || {};
+    const sterren = prog.stars || {};
+    let gehaald = 0, totaal = 0;
+    const cellen = LEVELS.map((t, i) => {
+      const s = Number(sterren[String(i)] || 0);
+      if (s > 0) { gehaald++; totaal += s; }
+      if (s > 0) return `<td class="sterren" title="${veilig(t)}">${"<span class=ster>★</span>".repeat(s)}${"<span class=ster-uit>★</span>".repeat(3 - s)}</td>`;
+      if (data["level_" + i]) return `<td title="${veilig(t)}: al iets gebouwd"><span class="bezig">BEZIG</span></td>`;
+      return `<td class="leeg">—</td>`;
+    }).join("");
+    const sb = data.sandbox;
+    const fabriek = sb
+      ? `<span class="fabriek"><b>Niveau ${Number(sb.factory_level || 1)}</b> ${veilig(sb.factory_title || "")}</span><br>
+         <span class="klein">${euro(sb.money)} · ${Number(sb.sold_total || 0)} verkocht · ${Object.keys(sb.badges || {}).length}/${AANTAL_BADGES} badges</span>`
+      : `<span class="leeg">${sterren[String(4)] || prog.teacher ? "nog niet begonnen" : "na level 5"}</span>`;
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td><b>${veilig(l.naam)}</b></td><td><span class="ww">${veilig(l.wachtwoord)}</span></td>
+      <td>${gehaald ? `${gehaald}/${LEVELS.length} <span class="ster">★</span>${totaal}` : `<span class="leeg">${v ? "nog geen" : "nog niet gespeeld"}</span>`}</td>
+      ${cellen}<td>${fabriek}</td><td>${this.wanneer(v && v.bijgewerkt)}</td><td class="acties"></td>`;
+    const acties = tr.lastElementChild;
+    const nieuw = document.createElement("button");
+    nieuw.className = "knop licht mini"; nieuw.textContent = "Nieuw wachtwoord";
+    nieuw.addEventListener("click", () => this.nieuwWachtwoord(l));
+    const weg = document.createElement("button");
+    weg.className = "knop rood mini"; weg.textContent = "Verwijderen";
+    weg.addEventListener("click", () => this.verwijderLeerling(l));
+    acties.append(nieuw, weg);
+    return tr;
+  },
+
+  wanneer(t) {
+    if (!t) return `<span class="leeg">—</span>`;
+    const d = new Date(t), nu = new Date(), gisteren = new Date(Date.now() - 86400000);
+    const tijd = d.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
+    if (d.toDateString() === nu.toDateString()) return "vandaag " + tijd;
+    if (d.toDateString() === gisteren.toDateString()) return "gisteren " + tijd;
+    return d.toLocaleDateString("nl-NL", { day: "numeric", month: "short" });
+  },
+
+  /* --- leerlingen --- */
+  wachtwoord() {
+    const kies = (a) => a[Math.floor(Math.random() * a.length)];
+    return `${kies(WW_DIEREN)}-${kies(WW_DINGEN)}-${10 + Math.floor(Math.random() * 90)}`;
+  },
+  async voegToe() {
+    const veld = $("nieuwe-leerlingen");
+    this.melding("klas-fout", "");
+    const bestaand = new Set(this.leerlingen.map((l) => l.naam.toLowerCase()));
+    const namen = [];
+    for (const regel of veld.value.split("\n")) {
+      const naam = regel.trim();
+      if (!naam) continue;
+      if (bestaand.has(naam.toLowerCase())) { this.melding("klas-fout", `"${naam}" staat al in deze klas. Zet er een letter achter, bijvoorbeeld ${naam} B.`); return; }
+      bestaand.add(naam.toLowerCase()); namen.push(naam);
+    }
+    if (!namen.length) { this.melding("klas-fout", "Typ eerst een of meer namen (één per regel)."); return; }
+    try {
+      await DB.api("POST", "leerlingen", namen.map((naam) => ({ klas_id: this.klas.id, naam, wachtwoord: this.wachtwoord() })));
+      veld.value = "";
+      await this.openKlas(this.klas.id);
+    } catch (f) { this.melding("klas-fout", "Toevoegen lukte niet: " + f.message); }
+  },
+  async nieuwWachtwoord(l) {
+    const ww = this.wachtwoord();
+    if (!confirm(`Nieuw wachtwoord voor ${l.naam}: ${ww}\n\nHet oude wachtwoord werkt daarna niet meer (ook niet in Vonk de Robot). Doorgaan?`)) return;
+    try { await DB.api("PATCH", `leerlingen?id=eq.${l.id}`, { wachtwoord: ww }); await this.openKlas(this.klas.id); }
+    catch (f) { alert("Dat lukte niet: " + f.message); }
+  },
+  async verwijderLeerling(l) {
+    if (!confirm(`${l.naam} verwijderen?\n\nAlle voortgang van deze leerling gaat verloren (ook in Vonk de Robot).`)) return;
+    try { await DB.api("DELETE", `leerlingen?id=eq.${l.id}`); await this.openKlas(this.klas.id); }
+    catch (f) { alert("Dat lukte niet: " + f.message); }
+  },
+
+  /* --- inlogkaartjes --- */
+  print() {
+    if (!this.leerlingen.length) { alert("Er zijn nog geen leerlingen om te printen."); return; }
+    const spel = new URL("./", location.href).href.split("?")[0];
+    $("print").innerHTML = this.leerlingen.map((l) => `
+      <div class="kaartje">
+        <h4>Factory Tycoon: inloggen</h4>
+        <p>Ga naar: <b>${veilig(spel)}</b></p>
+        <p>Klas: <b>${veilig(this.klas.naam)}</b></p>
+        <p>Naam: <b>${veilig(l.naam)}</b></p>
+        <p>Wachtwoord: <span class="ww">${veilig(l.wachtwoord)}</span></p>
+      </div>`).join("");
+    window.print();
+  }
+};
+
+window.addEventListener("DOMContentLoaded", () => App.start());
+</script>
+</body>
+</html>
